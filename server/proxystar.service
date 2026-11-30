@@ -1,0 +1,20 @@
+# sudo cp proxystar.service /etc/systemd/system/ && sudo systemctl enable --now proxystar
+# Edit User and WorkingDirectory to match your box.
+[Unit]
+Description=ProxyStar Wisp proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=YOUR-USER
+WorkingDirectory=/home/YOUR-USER/proxystar/server
+EnvironmentFile=/home/YOUR-USER/proxystar/server/.env
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

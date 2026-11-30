@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ProxyStar</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="uv/uv.bundle.js"></script>
+  <script src="uv/uv.config.js"></script>
+  <script src="baremux/index.js"></script>
+</head>
+<body>
+  <main id="gate">
+    <h1>ProxyStar</h1>
+    <form id="go" autocomplete="off">
+      <input id="url" placeholder="Search or enter a URL" autofocus>
+    </form>
+    <p id="status" role="status"></p>
+
+    <details id="settings">
+      <summary>Settings</summary>
+      <label>Server URL
+        <input id="server" placeholder="https://your-box.tailnet.ts.net">
+      </label>
+      <label>Key
+        <input id="key" type="password" placeholder="the PROXYSTAR_KEY from your server">
+      </label>
+      <div class="row">
+        <button id="save" type="button">Save</button>
+        <button id="test" type="button">Test connection</button>
+      </div>
+    </details>
+  </main>
+
+  <div id="viewer" hidden>
+    <div id="bar">
+      <button id="home" title="Back to the gate">⟵</button>
+      <button id="reload" title="Reload">↻</button>
+      <span id="where"></span>
+      <button id="newtab" title="Open in its own tab">⧉</button>
+    </div>
+    <iframe id="frame" title="Proxied page"></iframe>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

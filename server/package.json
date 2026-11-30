@@ -1,0 +1,14 @@
+{
+  "name": "proxystar-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@mercuryworkshop/wisp-js": "^0.4.0"
+  }
+}

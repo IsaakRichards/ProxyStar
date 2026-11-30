@@ -1,0 +1,77 @@
+# ProxyStar
+
+A personal web proxy in two parts:
+
+- **The gate** (`site/`) is a static page on GitHub Pages. You open it, type a URL, and the page loads inside it.
+- **The keep** (`server/`) is a small Wisp server on your home box. The gate opens a WebSocket to it, and all the browsing traffic flows through your home connection.
+
+```
+your browser ──(github.io page + service worker)──wss──▶ tunnel ──▶ home box ──▶ the internet
+```
+
+The gate uses [Ultraviolet](https://github.com/titaniumnetwork-dev/Ultraviolet) to rewrite pages and [Epoxy](https://github.com/MercuryWorkshop/epoxy-transport) as the transport. Epoxy does TLS **inside your browser**, so HTTPS stays end-to-end encrypted. Your home box only moves encrypted bytes.
+
+---
+
+## 1. Home server
+
+Needs Node 18 or newer.
+
+```bash
+cd server
+npm install
+cp .env.example .env
+openssl rand -hex 24          # paste this into PROXYSTAR_KEY in .env
+set -a; . ./.env; set +a; npm start
+```
+
+Visit `http://127.0.0.1:8080`. You should see "ProxyStar is standing."
+
+To start it at boot, edit the paths and user in `proxystar.service`, then run:
+
+```bash
+sudo cp proxystar.service /etc/systemd/system/
+sudo systemctl enable --now proxystar
+```
+
+Built-in safety rules:
+- The server only accepts connections that present the key.
+- If `ALLOWED_ORIGIN` is set, it only accepts connections from your GitHub Pages site.
+- It refuses to connect to private or loopback IPs, so nobody can reach your router or LAN through it.
+- Only ports 80, 443, 8080 and 8443 are allowed. UDP is off.
+
+## 2. Expose it with HTTPS (no port forwarding)
+
+GitHub Pages is HTTPS, so the server must be reachable over `wss://`. Pick one:
+
+**Tailscale Funnel**: free, with a stable URL. This is the best fit.
+```bash
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up
+sudo tailscale funnel --bg 8080     # first run gives a link to enable Funnel
+```
+Your server URL is `https://<machine>.<tailnet>.ts.net`.
+
+**Cloudflare quick tunnel**: zero setup, but the URL changes every restart.
+```bash
+cloudflared tunnel --url http://localhost:8080
+```
+Your server URL is the `https://….trycloudflare.com` address it prints. If you own a domain on Cloudflare, a named tunnel gives you a fixed URL.
+
+## 3. The gate on GitHub Pages
+
+1. Push this repo to GitHub.
+2. Go to **Settings → Pages → Source** and choose **GitHub Actions**.
+3. The workflow installs the proxy libraries, assembles the site and deploys it. The base path is worked out automatically from the repo name, and `CNAME` / `user.github.io` repos are handled.
+4. Set `ALLOWED_ORIGIN=https://<you>.github.io` in the server's `.env`, then restart the server.
+
+## 4. Use it
+
+Open `https://<you>.github.io/<repo>/` and go to **Settings**. Paste the server URL and the key, then click **Test connection**. Now type a site or a search into the box.
+
+The settings are stored in that browser's localStorage. Use a Chromium-based browser for the best results. Service workers don't run in some private windows.
+
+## Notes
+- If the gate loads an old version after a redeploy, hard-refresh it, or unregister the service worker in DevTools → Application.
+- Some heavy sites (Google login, some video players) may misbehave under any rewriting proxy.
+- Ultraviolet's successor is Scramjet. Swapping it in later only changes `site/`. The server stays the same.

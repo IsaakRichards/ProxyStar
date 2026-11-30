@@ -1,0 +1,9 @@
+{
+  "name": "proxystar-gate",
+  "private": true,
+  "dependencies": {
+    "@titaniumnetwork-dev/ultraviolet": "^3.0.0",
+    "@mercuryworkshop/bare-mux": "^2.1.7",
+    "@mercuryworkshop/epoxy-transport": "^2.1.11"
+  }
+}
