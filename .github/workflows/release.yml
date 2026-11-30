@@ -77,12 +77,59 @@ jobs:
           tar -czf "$NAME.tar.gz" "$NAME"
           sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256"
 
+      - name: Build .deb
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          case "${{ matrix.arch }}" in x64) DEBARCH=amd64 ;; arm64) DEBARCH=arm64 ;; esac
+          PKG="proxystar_${VERSION}_${DEBARCH}"
+          R="deb/$PKG"
+          install -Dm755 server/dist/proxystar-server "$R/usr/bin/proxystar-server"
+          install -Dm644 server/packaging/deb/proxystar.service "$R/lib/systemd/system/proxystar.service"
+          install -Dm644 server/.env.example "$R/usr/share/proxystar/proxystar.env.example"
+          install -Dm644 README.md "$R/usr/share/doc/proxystar/README.md"
+          install -d "$R/DEBIAN"
+          install -m755 server/packaging/deb/postinst server/packaging/deb/prerm server/packaging/deb/postrm "$R/DEBIAN/"
+          SIZE=$(du -sk "$R" --exclude=DEBIAN | cut -f1)
+          cat > "$R/DEBIAN/control" <<EOF
+          Package: proxystar
+          Version: $VERSION
+          Architecture: $DEBARCH
+          Maintainer: IsaakRichards <IsaakRichards@users.noreply.github.com>
+          Installed-Size: $SIZE
+          Depends: libc6 (>= 2.28), libstdc++6
+          Section: net
+          Priority: optional
+          Homepage: https://github.com/IsaakRichards/ProxyStar
+          Description: Home Wisp proxy server for the ProxyStar web gate
+           Runs a small key-protected Wisp server that the ProxyStar GitHub Pages
+           front end connects to. Installs a systemd service on 127.0.0.1:8080.
+          EOF
+          sed -i 's/^          //' "$R/DEBIAN/control"
+          dpkg-deb --root-owner-group --build "$R" "$PKG.deb"
+          sha256sum "$PKG.deb" > "$PKG.deb.sha256"
+          dpkg-deb --info "$PKG.deb"
+          echo "DEB=$PKG.deb" >> "$GITHUB_ENV"
+
+      - name: Test-install .deb
+        run: |
+          sudo apt-get install -y "./$DEB"
+          sleep 2
+          systemctl is-active proxystar
+          curl -fsS http://127.0.0.1:8080/ | grep -q ProxyStar && echo "Service health OK"
+          sudo test -s /etc/proxystar/proxystar.env
+          sudo apt-get purge -y proxystar
+          ! systemctl is-active proxystar
+          test ! -e /etc/proxystar
+
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}
           path: |
             proxystar-server-linux-${{ matrix.arch }}.tar.gz
             proxystar-server-linux-${{ matrix.arch }}.tar.gz.sha256
+            proxystar_*.deb
+            proxystar_*.deb.sha256
 
   release:
     needs: build

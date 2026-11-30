@@ -1,0 +1,23 @@
+#!/bin/sh
+set -e
+ENV=/etc/proxystar/proxystar.env
+if [ "$1" = "configure" ]; then
+  mkdir -p /etc/proxystar
+  if [ ! -f "$ENV" ]; then
+    KEY="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    sed "s/^PROXYSTAR_KEY=.*/PROXYSTAR_KEY=$KEY/" /usr/share/proxystar/proxystar.env.example > "$ENV"
+    chmod 600 "$ENV"
+    echo ""
+    echo "ProxyStar: created $ENV with a fresh key:"
+    echo "    $KEY"
+    echo "Paste it into the gate's Settings. Edit $ENV to change port/origin,"
+    echo "then: sudo systemctl restart proxystar"
+    echo ""
+  fi
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl enable proxystar.service >/dev/null 2>&1 || true
+    systemctl restart proxystar.service || true
+  fi
+fi
+exit 0
