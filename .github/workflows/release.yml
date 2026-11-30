@@ -1,0 +1,102 @@
+name: Release server (Linux)
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release (e.g. v0.1.1). Created if it doesn't exist."
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        working-directory: server
+        run: npm install --no-audit --no-fund
+
+      - name: Bundle into one file
+        working-directory: server
+        run: npx --yes esbuild@0.24 server.js --bundle --platform=node --target=node22 --format=cjs --outfile=dist/bundle.cjs
+
+      - name: Build single executable
+        working-directory: server
+        run: |
+          cat > dist/sea-config.json <<'EOF'
+          { "main": "dist/bundle.cjs", "output": "dist/sea-prep.blob", "disableExperimentalSEAWarning": true }
+          EOF
+          node --experimental-sea-config dist/sea-config.json
+          cp "$(command -v node)" dist/proxystar-server
+          npx --yes postject dist/proxystar-server NODE_SEA_BLOB dist/sea-prep.blob \
+            --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+          strip dist/proxystar-server || true
+          chmod +x dist/proxystar-server
+
+      - name: Smoke test
+        working-directory: server
+        run: |
+          PROXYSTAR_KEY=smoketestsmoketest1234 PORT=18080 ./dist/proxystar-server &
+          PID=$!
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:18080/ | grep -q "ProxyStar"; then echo "Health check OK"; break; fi
+            sleep 0.5
+            if [ "$i" = 20 ]; then echo "Server did not come up"; kill $PID; exit 1; fi
+          done
+          # Wrong key must be refused
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+            -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+            http://127.0.0.1:18080/wisp/wrongkeywrongkey00/ || true)
+          echo "Wrong-key response: $CODE"
+          kill $PID
+          [ "$CODE" = "401" ]
+
+      - name: Package
+        run: |
+          NAME=proxystar-server-linux-${{ matrix.arch }}
+          mkdir -p "$NAME"
+          cp server/dist/proxystar-server "$NAME/"
+          cp server/.env.example server/packaging/proxystar.service server/packaging/install.sh "$NAME/"
+          chmod +x "$NAME/install.sh"
+          tar -czf "$NAME.tar.gz" "$NAME"
+          sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: |
+            proxystar-server-linux-${{ matrix.arch }}.tar.gz
+            proxystar-server-linux-${{ matrix.arch }}.tar.gz.sha256
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: ProxyStar ${{ github.event.inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: out/*

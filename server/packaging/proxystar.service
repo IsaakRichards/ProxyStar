@@ -1,0 +1,17 @@
+[Unit]
+Description=ProxyStar Wisp proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+EnvironmentFile=/opt/proxystar/.env
+ExecStart=/opt/proxystar/proxystar-server
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

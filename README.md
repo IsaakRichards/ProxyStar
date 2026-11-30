@@ -15,6 +15,22 @@ The gate uses [Ultraviolet](https://github.com/titaniumnetwork-dev/Ultraviolet) 
 
 ## 1. Home server
 
+### Easy way: prebuilt release
+
+Download the latest `proxystar-server-linux-x64.tar.gz` from [Releases](../../releases). For a Raspberry Pi or another ARM box, download `-arm64` instead. These builds have Node built in, so there's nothing else to install.
+
+```bash
+tar -xzf proxystar-server-linux-x64.tar.gz
+cd proxystar-server-linux-x64
+sudo ./install.sh          # installs to /opt/proxystar, makes a key, starts the service
+```
+
+The installer prints your key. Set `ALLOWED_ORIGIN` in `/opt/proxystar/.env`, then run `sudo systemctl restart proxystar`. To upgrade, run a newer release's `install.sh`. It keeps your `.env`.
+
+**Making a release:** push a tag, e.g. `git tag v0.2.0 && git push origin v0.2.0`. You can also run the "Release server (Linux)" workflow by hand from the Actions tab.
+
+### From source
+
 Needs Node 18 or newer.
 
 ```bash
