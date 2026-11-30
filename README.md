@@ -1,5 +1,7 @@
 # ProxyStar
 
+**🌐 Open the gate: https://isaakrichards.github.io/ProxyStar/**
+
 A personal web proxy in two parts:
 
 - **The gate** (`site/`) is a static page on GitHub Pages. You open it, type a URL, and the page loads inside it.
