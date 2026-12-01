@@ -64,8 +64,15 @@ jobs:
             -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
             http://127.0.0.1:18080/wisp/wrongkeywrongkey00/ || true)
           echo "Wrong-key response: $CODE"
-          kill $PID
           [ "$CODE" = "401" ]
+          # Malformed path must not crash the server
+          curl -s -o /dev/null -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+            -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+            'http://127.0.0.1:18080/wisp/%E0%A4%A/' || true
+          sleep 0.5
+          curl -fsS http://127.0.0.1:18080/ | grep -q ProxyStar && echo "Survived malformed request"
+          cat server.log
+          kill $PID
 
       - name: Package
         run: |

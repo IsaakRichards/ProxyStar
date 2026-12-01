@@ -94,7 +94,31 @@ $("go").onsubmit = async (e) => {
   $("viewer").hidden = false;
 };
 
-$("frame").addEventListener("load", () => {
+// If the connection to home blipped, UV shows its error page. Open a fresh
+// connection and quietly try again a couple of times before giving up.
+let retries = 0;
+function looksLikeConnectError(doc) {
+  const text = doc?.body?.innerText || "";
+  return text.includes("Error processing your request") &&
+    /websocket did not open|WebSocketConnectFailed|Wisp WebSocket/i.test(text);
+}
+
+$("frame").addEventListener("load", async () => {
+  let doc;
+  try { doc = $("frame").contentDocument; } catch {}
+  if (doc && looksLikeConnectError(doc)) {
+    if (retries < 3) {
+      retries++;
+      $("where").textContent = `Reconnecting to home… (try ${retries} of 3)`;
+      await new Promise((r) => setTimeout(r, 800 * retries));
+      try { await ready(); } catch {}
+      $("frame").contentWindow.location.reload();
+      return;
+    }
+    $("where").textContent = "Couldn't reach your home server. Is it running?";
+    return;
+  }
+  retries = 0;
   try {
     const path = $("frame").contentWindow.location.pathname;
     const enc = path.slice(path.indexOf(__uv$config.prefix) + __uv$config.prefix.length);

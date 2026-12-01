@@ -103,3 +103,18 @@ The settings are stored in that browser's localStorage. Use a Chromium-based bro
 - If the gate loads an old version after a redeploy, hard-refresh it, or unregister the service worker in DevTools → Application.
 - Some heavy sites (Google login, some video players) may misbehave under any rewriting proxy.
 - Ultraviolet's successor is Scramjet. Swapping it in later only changes `site/`. The server stays the same.
+
+## Troubleshooting
+
+**"websocket did not open" / "Error processing your request"**: the gate couldn't reach your home server at that moment. The gate retries on its own up to 3 times. If it keeps happening, look at the server's log:
+
+```bash
+journalctl -u proxystar -n 50 --no-pager      # look for "refused", "uncaught", or restarts
+tailscale funnel status                       # Funnel should say "on"
+curl http://127.0.0.1:8080                    # should say "ProxyStar is standing."
+```
+
+- `refused …: origin … is not …`: fix `ALLOWED_ORIGIN` in `/etc/proxystar/proxystar.env`.
+- `refused …: bad key`: re-copy the key into the gate's Settings.
+- Lots of `Started ProxyStar` lines: the server is restarting. Send the lines just above one.
+- Nothing in the log at the time of the error: the request never reached your box. That usually means a Funnel or network blip, or your home box went to sleep.

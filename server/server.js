@@ -32,6 +32,7 @@ function keyOk(given) {
 }
 
 function reject(socket, code, text) {
+  if (!socket.writable) return socket.destroy();
   socket.write(`HTTP/1.1 ${code} ${text}\r\nConnection: close\r\n\r\n`);
   socket.destroy();
 }
@@ -41,17 +42,57 @@ const server = http.createServer((req, res) => {
   res.end("ProxyStar is standing.\n");
 });
 
+function safeDecode(s) {
+  try { return decodeURIComponent(s); } catch { return ""; }
+}
+
+function who(req) {
+  return req.headers["x-forwarded-for"] || req.socket.remoteAddress || "?";
+}
+
 server.on("upgrade", (req, socket, head) => {
-  const path = new URL(req.url, "http://local").pathname;
+  // A reset socket must never take the whole server down.
+  socket.on("error", (err) => {
+    if (err.code !== "ECONNRESET" && err.code !== "EPIPE") console.warn("socket error:", err.code || err.message);
+  });
+  socket.setKeepAlive(true, 30_000);
+  socket.setNoDelay(true);
+
+  let path;
+  try {
+    path = new URL(req.url, "http://local").pathname;
+  } catch {
+    return reject(socket, 400, "Bad Request");
+  }
   // Must end in "/" — that's what tells wisp-js this is a Wisp connection.
   const m = /^\/wisp\/([^/]+)\/$/.exec(path);
-  if (!m || !keyOk(decodeURIComponent(m[1]))) {
+  if (!m || !keyOk(safeDecode(m[1]))) {
+    console.warn(`refused ${who(req)}: bad key or path`);
     return reject(socket, 401, "Unauthorized");
   }
   if (ALLOWED_ORIGIN && req.headers.origin !== ALLOWED_ORIGIN) {
+    console.warn(`refused ${who(req)}: origin ${req.headers.origin || "(none)"} is not ${ALLOWED_ORIGIN}`);
     return reject(socket, 403, "Forbidden");
   }
-  wisp.routeRequest(req, socket, head);
+  try {
+    wisp.routeRequest(req, socket, head);
+  } catch (err) {
+    console.error("wisp error:", err);
+    socket.destroy();
+  }
+});
+
+server.on("clientError", (err, socket) => {
+  if (socket.writable) socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
+});
+
+// Log, don't die: one bad stream shouldn't drop everyone's connection.
+process.on("uncaughtException", (err) => console.error("uncaught:", err));
+process.on("unhandledRejection", (err) => console.error("unhandled rejection:", err));
+
+server.on("error", (err) => {
+  console.error("server error:", err.message);
+  process.exit(1); // let systemd restart us (e.g. port briefly in use)
 });
 
 server.listen(PORT, HOST, () => {
